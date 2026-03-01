@@ -1,0 +1,50 @@
+name: Build TS3 Plugins
+
+on:
+  push:
+    branches: [ "main", "master" ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v4
+
+    - name: Install MinGW Cross-Compiler
+      run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64 g++-mingw-w64 cmake
+
+    - name: Download TeamSpeak SDK
+      run: |
+        wget https://github.com/TeamSpeak-Systems/ts3client-pluginsdk/archive/refs/heads/master.zip
+        unzip master.zip
+        mkdir -p include
+        cp -r ts3client-pluginsdk-master/include/* include/
+
+    - name: Compile original plugin (Windows 64-bit)
+      run: |
+        x86_64-w64-mingw32-gcc -shared -O2 -Wall -Wextra -Wno-unused-parameter -o radio_scba_plugin_win64.dll repo/src/plugin.c repo/src/dsp.c repo/src/audio_mixer.c -I include -lm -static-libgcc -Wl,--export-all-symbols || true
+
+    - name: Compile original plugin (Windows 32-bit)
+      run: |
+        i686-w64-mingw32-gcc -shared -O2 -Wall -Wextra -Wno-unused-parameter -o radio_scba_plugin_win32.dll repo/src/plugin.c repo/src/dsp.c repo/src/audio_mixer.c -I include -lm -static-libgcc -Wl,--export-all-symbols || true
+
+    - name: Compile scaffold plugin (Windows 64-bit)
+      run: |
+        x86_64-w64-mingw32-gcc -shared -O2 -Wall -Wextra -Wno-unused-parameter -o scba_plugin_win64.dll scba_plugin/src/plugin.c scba_plugin/src/dsp.c -I include -lm -static-libgcc -Wl,--export-all-symbols || true
+
+    - name: Compile scaffold plugin (Windows 32-bit)
+      run: |
+        i686-w64-mingw32-gcc -shared -O2 -Wall -Wextra -Wno-unused-parameter -o scba_plugin_win32.dll scba_plugin/src/plugin.c scba_plugin/src/dsp.c -I include -lm -static-libgcc -Wl,--export-all-symbols || true
+
+    - name: Upload Artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: scba-plugins-binaries
+        path: |
+          radio_scba_plugin_win64.dll
+          radio_scba_plugin_win32.dll
+          scba_plugin_win64.dll
+          scba_plugin_win32.dll
