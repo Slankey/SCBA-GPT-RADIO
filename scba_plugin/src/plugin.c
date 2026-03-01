@@ -23,6 +23,23 @@ typedef unsigned long long uint64;
 typedef unsigned int anyID;
 struct TS3Functions { void (*printMessageToCurrentTab)(const char*); };
 
+/* Minimal plugin menu / hotkey types so scaffold compiles without the SDK. */
+enum { PLUGIN_MENU_TYPE_GLOBAL = 0 };
+struct PluginMenuItem { int type; uint64 id; char icon[128]; char text[128]; };
+struct PluginHotkey { char keyword[128]; char description[128]; };
+
+/* Menu IDs */
+enum {
+    MENU_ID_TOGGLE_SCBA = 1,
+    MENU_ID_CRUNCH_UP,
+    MENU_ID_CRUNCH_DOWN,
+    MENU_ID_NOISE_UP,
+    MENU_ID_NOISE_DOWN,
+    MENU_ID_DIGITAL_UP,
+    MENU_ID_DIGITAL_DOWN,
+    MENU_ID_SETTINGS
+};
+
 static struct TS3Functions ts3Functions;
 
 static volatile int   g_master  = 1;
@@ -99,6 +116,75 @@ PLUGINS_EXPORTDLL void ts3plugin_onEditCapturedVoiceDataEvent(uint64 handlerID,
     }
     int modified = (crunch > 0.001f) || (noise > 0.0001f) || (digital > 0.001f);
     if (modified) *edited = 1;
+}
+
+/* ===================== Menu & Hotkeys ===================== */
+PLUGINS_EXPORTDLL void ts3plugin_initMenus(struct PluginMenuItem*** menuItems, char** menuIcon) {
+    (void)menuIcon;
+    const int count = 8;
+    *menuItems = (struct PluginMenuItem**)malloc(sizeof(struct PluginMenuItem*) * (count + 1));
+    for (int i = 0; i < count; ++i) {
+        (*menuItems)[i] = (struct PluginMenuItem*)malloc(sizeof(struct PluginMenuItem));
+        (*menuItems)[i]->type = PLUGIN_MENU_TYPE_GLOBAL;
+        (*menuItems)[i]->id = 0;
+        (*menuItems)[i]->icon[0] = '\0';
+        (*menuItems)[i]->text[0] = '\0';
+    }
+    (*menuItems)[count] = NULL;
+
+    (*menuItems)[0]->id = MENU_ID_TOGGLE_SCBA;    _strcpy((*menuItems)[0]->text, 128, "Toggle SCBA Effect ON/OFF");
+    (*menuItems)[1]->id = MENU_ID_CRUNCH_UP;      _strcpy((*menuItems)[1]->text, 128, "[Radio] Saturation +");
+    (*menuItems)[2]->id = MENU_ID_CRUNCH_DOWN;    _strcpy((*menuItems)[2]->text, 128, "[Radio] Saturation -");
+    (*menuItems)[3]->id = MENU_ID_NOISE_UP;       _strcpy((*menuItems)[3]->text, 128, "[Radio] Static Noise +");
+    (*menuItems)[4]->id = MENU_ID_NOISE_DOWN;     _strcpy((*menuItems)[4]->text, 128, "[Radio] Static Noise -");
+    (*menuItems)[5]->id = MENU_ID_DIGITAL_UP;     _strcpy((*menuItems)[5]->text, 128, "[Radio] Digital Artifact +");
+    (*menuItems)[6]->id = MENU_ID_DIGITAL_DOWN;   _strcpy((*menuItems)[6]->text, 128, "[Radio] Digital Artifact -");
+    (*menuItems)[7]->id = MENU_ID_SETTINGS;       _strcpy((*menuItems)[7]->text, 128, "[Radio] Show Settings");
+}
+
+PLUGINS_EXPORTDLL void ts3plugin_onMenuItemEvent(uint64 serverConnectionHandlerID,
+                                                  int menuType,
+                                                  int menuItemID,
+                                                  uint64 selectedItemID) {
+    (void)menuType; (void)selectedItemID; (void)serverConnectionHandlerID;
+    char msg[256];
+    if (menuItemID == MENU_ID_TOGGLE_SCBA) {
+        g_master = !g_master;
+        snprintf(msg, sizeof(msg), "SCBA Effect: %s", g_master ? "ENABLED" : "DISABLED");
+        if (ts3Functions.printMessageToCurrentTab) ts3Functions.printMessageToCurrentTab(msg); else printf("%s\n", msg);
+        return;
+    }
+    if (menuItemID == MENU_ID_CRUNCH_UP) { g_crunch += 0.1f; if (g_crunch>1.0f) g_crunch=1.0f; snprintf(msg,sizeof(msg),"Saturation: %.1f",(double)g_crunch); if (ts3Functions.printMessageToCurrentTab) ts3Functions.printMessageToCurrentTab(msg); return; }
+    if (menuItemID == MENU_ID_CRUNCH_DOWN) { g_crunch -= 0.1f; if (g_crunch<0.0f) g_crunch=0.0f; snprintf(msg,sizeof(msg),"Saturation: %.1f",(double)g_crunch); if (ts3Functions.printMessageToCurrentTab) ts3Functions.printMessageToCurrentTab(msg); return; }
+    if (menuItemID == MENU_ID_NOISE_UP) { g_noise += 0.001f; if (g_noise>0.05f) g_noise=0.05f; snprintf(msg,sizeof(msg),"Noise: %.4f",(double)g_noise); if (ts3Functions.printMessageToCurrentTab) ts3Functions.printMessageToCurrentTab(msg); return; }
+    if (menuItemID == MENU_ID_NOISE_DOWN) { g_noise -= 0.001f; if (g_noise<0.0f) g_noise=0.0f; snprintf(msg,sizeof(msg),"Noise: %.4f",(double)g_noise); if (ts3Functions.printMessageToCurrentTab) ts3Functions.printMessageToCurrentTab(msg); return; }
+    if (menuItemID == MENU_ID_DIGITAL_UP) { g_digital += 0.1f; if (g_digital>1.0f) g_digital=1.0f; snprintf(msg,sizeof(msg),"Digital: %.1f",(double)g_digital); if (ts3Functions.printMessageToCurrentTab) ts3Functions.printMessageToCurrentTab(msg); return; }
+    if (menuItemID == MENU_ID_DIGITAL_DOWN) { g_digital -= 0.1f; if (g_digital<0.0f) g_digital=0.0f; snprintf(msg,sizeof(msg),"Digital: %.1f",(double)g_digital); if (ts3Functions.printMessageToCurrentTab) ts3Functions.printMessageToCurrentTab(msg); return; }
+    if (menuItemID == MENU_ID_SETTINGS) {
+        snprintf(msg,sizeof(msg),"Settings | SCBA: %s | Saturation: %.1f | Noise: %.4f | Digital: %.1f", g_master?"ON":"OFF", (double)g_crunch, (double)g_noise, (double)g_digital);
+        if (ts3Functions.printMessageToCurrentTab) ts3Functions.printMessageToCurrentTab(msg); else printf("%s\n", msg);
+        return;
+    }
+}
+
+PLUGINS_EXPORTDLL void ts3plugin_initHotkeys(struct PluginHotkey*** hotkeys) {
+    *hotkeys = (struct PluginHotkey**)malloc(sizeof(struct PluginHotkey*) * 2);
+    struct PluginHotkey* hk = (struct PluginHotkey*)malloc(sizeof(struct PluginHotkey));
+    _strcpy(hk->keyword, 128, "toggle_scba_effect");
+    _strcpy(hk->description, 128, "Toggle SCBA Effect ON/OFF");
+    (*hotkeys)[0] = hk;
+    (*hotkeys)[1] = NULL;
+}
+
+PLUGINS_EXPORTDLL void ts3plugin_onHotkeyEvent(const char* keyword) {
+    if (!keyword) return;
+    if (strcmp(keyword, "toggle_scba_effect") == 0) {
+        g_master = !g_master;
+        if (ts3Functions.printMessageToCurrentTab) {
+            char buf[128]; snprintf(buf, sizeof(buf), "SCBA Effect: %s", g_master?"ENABLED":"DISABLED");
+            ts3Functions.printMessageToCurrentTab(buf);
+        } else printf("SCBA Effect: %s\n", g_master?"ENABLED":"DISABLED");
+    }
 }
 
 /* Minimal stubs so the plugin can be extended */
